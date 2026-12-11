@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -40,9 +41,19 @@ let dbInstance: DatabaseSync | null = null;
 function openSqlite(): DatabaseSync {
   if (dbInstance) return dbInstance;
   const { DatabaseSync: SqliteDb } = eval('require')('node:sqlite') as typeof import('node:sqlite');
-  const targetPath = process.env.LOCAL_SQLITE_PATH
+  let targetPath = process.env.LOCAL_SQLITE_PATH
     ? path.resolve(process.cwd(), process.env.LOCAL_SQLITE_PATH)
     : path.resolve(process.cwd(), 'data', 'petal_stem.db');
+
+  // Vercel serverless bundles are read-only outside os.tmpdir() (/tmp)
+  if (process.env.VERCEL) {
+    const rel = path.relative(process.cwd(), targetPath);
+    const insideCwd = rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+    if (insideCwd) {
+      targetPath = path.join(os.tmpdir(), path.basename(targetPath) || 'petal_stem.db');
+    }
+  }
+
   fs.mkdirSync(path.dirname(targetPath), { recursive: true });
   const db = new SqliteDb(targetPath);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
